@@ -7,6 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from app.core.llm_factory import get_llm_from_config
 from marketing_team.prompts import WORKSHEET_PROMPT
 from app.utils.sse import sse_event
+from app.utils.llm import get_text_content
 from app.tools.mcp_bridge import execute_mcp_tool
 
 logging.basicConfig(level=logging.INFO)
@@ -23,6 +24,8 @@ async def worksheet_event_generator(
     """
     Generates SSE events for worksheet creation using a direct LLM call.
     """
+    from app.tools.mcp_bridge import auth_token_var
+    auth_token_var.set(auth_token)
     try:
         def _mcp_args(collection: str, record_id: str) -> dict:
             args = {"collection": collection, "record_id": record_id}
@@ -73,9 +76,10 @@ async def worksheet_event_generator(
         # Stream tokens
         full_content = ""
         async for chunk in llm.astream(messages):
-            if chunk.content:
-                full_content += chunk.content
-                yield sse_event("chunk", content=chunk.content)
+            content = get_text_content(chunk.content)
+            if content:
+                full_content += content
+                yield sse_event("chunk", content=content)
 
         yield sse_event("done", worksheet=full_content)
 

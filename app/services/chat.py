@@ -5,6 +5,7 @@ from langchain_core.messages import HumanMessage
 
 from agent import app_graph
 from app.utils.sse import sse_event
+from app.utils.llm import get_text_content
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -40,8 +41,9 @@ async def chat_event_generator(message: str, thread_id: str) -> AsyncGenerator[s
             # 4. Agent Streaming Tokens
             elif event_type == "on_chat_model_stream":
                 chunk = event["data"]["chunk"]
-                if chunk.content:
-                    yield sse_event("chunk", content=chunk.content)
+                content = get_text_content(chunk.content)
+                if content:
+                    yield sse_event("chunk", content=content)
 
             # 5. Node Transitions
             elif event_type == "on_chain_start":

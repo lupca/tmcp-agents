@@ -29,6 +29,8 @@ async def customer_profile_event_generator(
     3. Stream LLM tokens
     4. Parse JSON result and emit done event
     """
+    from app.tools.mcp_bridge import auth_token_var
+    auth_token_var.set(auth_token)
     try:
         # --- Step 1: Fetch brand identity via MCP ---
         yield sse_event("status", status="fetching_brand", agent="MarketResearcher")

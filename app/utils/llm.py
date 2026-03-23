@@ -3,16 +3,11 @@
 import json
 
 
-def parse_json_response(text: str) -> dict:
-    """Extract and parse JSON from an LLM response that may contain extra text.
-
-    Tries three strategies in order:
-    1. Direct JSON.parse on the stripped text
-    2. Extract JSON from markdown code fences (```json ... ```)
-    3. Find the outermost { ... } brace pair
-
-    Raises ValueError if no valid JSON can be found.
-    """
+def parse_json_response(text: any) -> dict:
+    """Extract and parse JSON from an LLM response that may contain extra text."""
+    if not isinstance(text, str):
+        text = get_text_content(text)
+    
     stripped = text.strip()
 
     # Strategy 1: direct parse
@@ -41,4 +36,13 @@ def parse_json_response(text: str) -> dict:
         except json.JSONDecodeError:
             pass
 
-    raise ValueError(f"Could not parse JSON from LLM response: {stripped[:200]}")
+
+def get_text_content(content: any) -> str:
+    """Extract string content from LangChain message content (which can be a list or dict)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(get_text_content(part) for part in content)
+    if isinstance(content, dict):
+        return content.get("text", "")
+    return str(content) if content is not None else ""

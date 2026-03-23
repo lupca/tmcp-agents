@@ -4,7 +4,7 @@ from typing import Dict, Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.core.llm_factory import get_ollama_llm
+from app.core.llm_factory import get_llm_from_config
 from app.tools.mcp_bridge import execute_mcp_tool, parse_mcp_result
 from app.services.context_fetcher import fetch_campaign_context
 from app.utils.llm import parse_json_response
@@ -13,9 +13,6 @@ from app.prompts import MASTER_CONTENT_GENERATOR_PROMPT
 from .state import MasterContentState
 
 logger = logging.getLogger(__name__)
-
-# Initialize LLM
-llm = get_ollama_llm(temperature=0.7)
 
 async def retriever_node(state: MasterContentState) -> Dict[str, Any]:
     """
@@ -90,6 +87,8 @@ async def generator_node(state: MasterContentState) -> Dict[str, Any]:
     # If there's feedback from a previous evaluation, append it
     if feedback and "RETRY" in feedback.upper():
         prompt_text += f"\n\n**Previous feedback (please address this):** {feedback}"
+
+    llm = await get_llm_from_config(state.get("workspace_id", ""), temperature=0.7)
 
     response = await llm.ainvoke([
         SystemMessage(content=prompt_text),

@@ -4,6 +4,7 @@ import uuid
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage
+from app.utils.llm import get_text_content
 
 from variant_generator_agent.graph import variant_generator_graph
 from app.utils.sse import sse_event
@@ -76,8 +77,9 @@ async def platform_variants_event_generator(
             # LLM streaming tokens
             elif event_type == "on_chat_model_stream":
                 chunk = event["data"]["chunk"]
-                if chunk.content:
-                    yield sse_event("chunk", content=chunk.content)
+                content = get_text_content(chunk.content)
+                if content:
+                    yield sse_event("chunk", content=content)
 
             # MCP tool calls
             elif event_type == "on_tool_start":

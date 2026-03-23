@@ -27,7 +27,7 @@ def parse_mcp_result(result: Any) -> Tuple[Optional[Dict[str, Any]], Optional[st
 
 async def execute_mcp_tool(tool_name: str, arguments: dict) -> Any:
     # URL of the standalone MCP server
-    sse_url = os.getenv("MCP_SERVER_URL", "http://localhost:7999/sse")
+    sse_url = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:7999/sse")
 
     token = auth_token_var.get()
     if token and tool_name in ["get_record", "list_records", "create_record", "update_record", "delete_record"] and "auth_token" not in arguments:

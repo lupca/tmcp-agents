@@ -23,6 +23,8 @@ async def marketing_strategy_event_generator(
     Orchestrate the AI agent to generate a Marketing Strategy.
     Fetches Worksheet + Brand + ICP via MCP, then streams LLM output.
     """
+    from app.tools.mcp_bridge import auth_token_var
+    auth_token_var.set(auth_token)
     try:
         # --- Step 1: Fetch all contexts ---
 
