@@ -44,11 +44,10 @@ async def chat_endpoint(request: ChatRequest):
 async def generate_worksheet(request: WorksheetRequest):
     return StreamingResponse(
         worksheet_event_generator(
-            business_description=request.businessDescription,
-            target_audience=request.targetAudience,
-            pain_points=request.painPoints,
-            usp=request.uniqueSellingProposition,
+            brand_ids=request.brandIds,
+            customer_ids=request.customerIds,
             language=request.language,
+            workspace_id=request.workspaceId,
         ),
         media_type="text/event-stream"
     )
@@ -59,6 +58,7 @@ async def generate_brand_identity(request: BrandIdentityRequest):
         brand_identity_event_generator(
             worksheet_id=request.worksheetId,
             language=request.language,
+            workspace_id=request.workspaceId,
         ),
         media_type="text/event-stream"
     )
@@ -69,6 +69,7 @@ async def generate_customer_profile(request: CustomerProfileRequest):
         customer_profile_event_generator(
             brand_identity_id=request.brandIdentityId,
             language=request.language,
+            workspace_id=request.workspaceId,
         ),
         media_type="text/event-stream"
     )
@@ -83,6 +84,7 @@ async def generate_marketing_strategy(request: MarketingStrategyRequest):
             customer_profile_id=request.customerProfileId,
             goal=request.goal,
             language=request.language,
+            workspace_id=request.workspaceId,
         ),
         media_type="text/event-stream"
     )

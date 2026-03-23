@@ -6,7 +6,7 @@ from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.core.llm_factory import get_ollama_llm
+from app.core.llm_factory import get_llm_from_config
 from app.services.context_fetcher import fetch_campaign_context
 from app.tools.mcp_bridge import execute_mcp_tool, parse_mcp_result
 from app.utils.sse import sse_event
@@ -25,10 +25,11 @@ async def _generate_briefs_for_stage(
     context: dict,
     language: str,
     semaphore: asyncio.Semaphore,
+    workspace_id: str = "",
 ) -> dict:
     """Generate content briefs for a single funnel stage using the LLM."""
     async with semaphore:
-        llm = get_ollama_llm(temperature=0.4)
+        llm = await get_llm_from_config(workspace_id, temperature=0.4)
 
         campaign = context.get("campaign", {})
         brand = context.get("brandIdentity", {})
@@ -120,7 +121,7 @@ async def content_briefs_event_generator(
         # Step 2: Run 4 parallel LLM calls (one per funnel stage)
         semaphore = asyncio.Semaphore(4)
         tasks = [
-            _generate_briefs_for_stage(stage, angles_per_stage, context, language, semaphore)
+            _generate_briefs_for_stage(stage, angles_per_stage, context, language, semaphore, workspace_id)
             for stage in FUNNEL_STAGES
         ]
 

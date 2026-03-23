@@ -5,7 +5,7 @@ from typing import AsyncGenerator, Dict, Any
 from langchain_core.messages import SystemMessage, HumanMessage 
 from app.tools.mcp_bridge import execute_mcp_tool
 
-from app.core.llm_factory import get_ollama_llm
+from app.core.llm_factory import get_llm_from_config
 from marketing_team.prompts import MARKETING_STRATEGY_PROMPT
 from app.utils.sse import sse_event
 from app.utils.llm import parse_json_response
@@ -17,6 +17,7 @@ async def marketing_strategy_event_generator(
     goal: str = "",
     language: str = "Vietnamese",
     auth_token: str = "",
+    workspace_id: str = "",
 ) -> AsyncGenerator[str, None]:
     """
     Orchestrate the AI agent to generate a Marketing Strategy.
@@ -135,7 +136,7 @@ async def marketing_strategy_event_generator(
             language=language
         )
 
-        llm = get_ollama_llm(temperature=0.7)
+        llm = await get_llm_from_config(workspace_id, temperature=0.7)
         messages = [
             SystemMessage(content=prompt),
             HumanMessage(content="Generate the marketing strategy based on the above context.")

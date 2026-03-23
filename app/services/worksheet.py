@@ -4,7 +4,7 @@ from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.core.llm_factory import get_ollama_llm
+from app.core.llm_factory import get_llm_from_config
 from marketing_team.prompts import WORKSHEET_PROMPT
 from app.utils.sse import sse_event
 from app.tools.mcp_bridge import execute_mcp_tool
@@ -18,6 +18,7 @@ async def worksheet_event_generator(
     customer_ids: list[str],
     language: str = "Vietnamese",
     auth_token: str = "",
+    workspace_id: str = "",
 ) -> AsyncGenerator[str, None]:
     """
     Generates SSE events for worksheet creation using a direct LLM call.
@@ -56,7 +57,7 @@ async def worksheet_event_generator(
         brand_context_str = json.dumps(brand_contexts, ensure_ascii=False, indent=2) if brand_contexts else "No specific brand data provided."
         customer_context_str = json.dumps(customer_contexts, ensure_ascii=False, indent=2) if customer_contexts else "No specific customer data provided."
 
-        llm = get_ollama_llm(temperature=0.7)
+        llm = await get_llm_from_config(workspace_id, temperature=0.7)
 
         prompt = WORKSHEET_PROMPT.format(
             brandContext=brand_context_str,

@@ -4,7 +4,7 @@ from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.core.llm_factory import get_ollama_llm
+from app.core.llm_factory import get_llm_from_config
 from app.utils.llm import parse_json_response
 from marketing_team.prompts import BRAND_IDENTITY_PROMPT
 from app.tools.mcp_bridge import execute_mcp_tool
@@ -18,6 +18,7 @@ async def brand_identity_event_generator(
     worksheet_id: str,
     language: str = "Vietnamese",
     auth_token: str = "",
+    workspace_id: str = "",
 ) -> AsyncGenerator[str, None]:
     """
     Generates SSE events for brand identity creation.
@@ -56,7 +57,7 @@ async def brand_identity_event_generator(
         # --- Step 2: Build prompt and call LLM ---
         yield sse_event("status", status="analyzing", agent="BrandExpert")
 
-        llm = get_ollama_llm(temperature=0.7)
+        llm = await get_llm_from_config(workspace_id, temperature=0.7)
 
         prompt = BRAND_IDENTITY_PROMPT.format(
             worksheetContent=worksheet_content,

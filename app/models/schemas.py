@@ -11,14 +11,17 @@ class WorksheetRequest(BaseModel):
     brandIds: list[str] = Field(default_factory=list)
     customerIds: list[str] = Field(default_factory=list)
     language: str = "Vietnamese"
+    workspaceId: str = ""
 
 class BrandIdentityRequest(BaseModel):
     worksheetId: str = Field(..., min_length=1)
     language: str = "Vietnamese"
+    workspaceId: str = ""
 
 class CustomerProfileRequest(BaseModel):
     brandIdentityId: str = Field(..., min_length=1)
     language: str = "Vietnamese"
+    workspaceId: str = ""
 
 
 class MarketingStrategyRequest(BaseModel):
@@ -27,6 +30,7 @@ class MarketingStrategyRequest(BaseModel):
     productId: str = Field(default="")
     goal: str = ""
     language: str = "Vietnamese"
+    workspaceId: str = ""
 
 
 class MasterContentGenerationRequest(BaseModel):
