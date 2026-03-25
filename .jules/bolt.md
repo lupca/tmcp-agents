@@ -1,0 +1,3 @@
+## 2024-05-24 - N+1 MCP Fetch Bottleneck in Strategy Service
+**Learning:** Sequential MCP data operations create N+1 bottlenecks. Always extract single-record creation or fetching logic into a helper coroutine and execute the batch concurrently using `asyncio.gather`. When doing this, emit all related 'start' status events (SSE) sequentially before the gather call to ensure the UI reflects the intent immediately.
+**Action:** Use `asyncio.gather(..., return_exceptions=True)` for mixed critical and optional tasks explicitly iterating results to raise exceptions for critical failures while logging optional tasks.
