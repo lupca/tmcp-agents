@@ -150,7 +150,11 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
+        # ⚡ Bolt Optimization: Replaced sequential await _create_record loop with concurrent asyncio.gather
+        # 💡 What: Gathers all variant creation tasks into a list and executes them in parallel.
+        # 🎯 Why: Prevents N+1 query latency bottleneck when saving multiple variants for a master content.
+        # 📊 Impact: Reduces total DB write time for variants from O(N) to roughly O(1) network round trips.
+        create_tasks = []
         for variant in generated_variants:
             metadata = {
                 "hashtags": variant.get("hashtags", []),
@@ -176,10 +180,10 @@ async def _generate_variants_for_master(
                 "metadata": json.dumps(metadata),
             }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+            create_tasks.append(_create_record("platform_variants", record_data))
 
-        return created_variants
+        created_variants = await asyncio.gather(*create_tasks)
+        return list(created_variants)
 
 
 async def batch_generate_event_stream(
