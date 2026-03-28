@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from typing import Dict, Any, Tuple
 
 from app.tools.mcp_bridge import execute_mcp_tool, parse_mcp_result
@@ -45,69 +46,79 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
     campaign_data = context.get("campaign", {})
     expand = campaign_data.get("expand", {})
 
-    # 2. Extract Worksheet from expand or fetch separately
-    worksheet_data = expand.get("worksheet_id")
-    if worksheet_data:
-        context["worksheet"] = worksheet_data
-    else:
+    # Helper functions for fetching to use with asyncio.gather
+    async def get_worksheet():
+        worksheet_data = expand.get("worksheet_id")
+        if worksheet_data:
+            return worksheet_data, None
+
         worksheet_id = campaign_data.get("worksheet_id")
-        if worksheet_id:
-            try:
-                result = await execute_mcp_tool(
-                    "get_record",
-                    {"collection": "worksheets", "record_id": worksheet_id},
-                )
-                ws, err = parse_mcp_result(result)
-                context["worksheet"] = ws or {}
-                if err:
-                    errors["worksheet"] = err
-            except Exception as e:
-                logger.warning(f"Failed to fetch worksheet: {e}")
-                context["worksheet"] = {}
-                errors["worksheet"] = str(e)
-        else:
-            context["worksheet"] = {}
+        if not worksheet_id:
+            return {}, None
 
-    # 3. Extract Product from expand
-    product_data = expand.get("product_id")
-    if product_data:
-        context["product"] = product_data
-    else:
+        try:
+            result = await execute_mcp_tool(
+                "get_record",
+                {"collection": "worksheets", "record_id": worksheet_id},
+            )
+            return parse_mcp_result(result)
+        except Exception as e:
+            logger.warning(f"Failed to fetch worksheet: {e}")
+            return {}, str(e)
+
+    async def get_product():
+        product_data = expand.get("product_id")
+        if product_data:
+            return product_data, None
+
         product_id = campaign_data.get("product_id")
-        if product_id:
-            try:
-                result = await execute_mcp_tool(
-                    "get_record",
-                    {
-                        "collection": "products_services",
-                        "record_id": product_id,
-                        "expand": "brand_id",
-                    },
-                )
-                prod, err = parse_mcp_result(result)
-                context["product"] = prod or {}
-                if err:
-                    errors["product"] = err
-            except Exception as e:
-                logger.warning(f"Failed to fetch product: {e}")
-                context["product"] = {}
-                errors["product"] = str(e)
-        else:
-            context["product"] = {}
+        if not product_id:
+            return {}, None
 
-    # 4. Extract Brand Identity: prefer product->brand expand, fallback to worksheet.brandRefs
-    brand_data = None
-    # Try product.expand.brand_id first
-    product = context.get("product", {})
-    if product:
-        brand_data = product.get("expand", {}).get("brand_id")
-    # Also try campaign.expand.product_id.expand.brand_id
-    if not brand_data and expand.get("product_id"):
-        brand_data = expand["product_id"].get("expand", {}).get("brand_id")
+        try:
+            result = await execute_mcp_tool(
+                "get_record",
+                {
+                    "collection": "products_services",
+                    "record_id": product_id,
+                    "expand": "brand_id",
+                },
+            )
+            return parse_mcp_result(result)
+        except Exception as e:
+            logger.warning(f"Failed to fetch product: {e}")
+            return {}, str(e)
 
-    if brand_data:
-        context["brandIdentity"] = brand_data
-    else:
+    # Phase 1: Fetch Worksheet and Product concurrently
+    worksheet_result, product_result = await asyncio.gather(
+        get_worksheet(),
+        get_product()
+    )
+
+    ws, err_ws = worksheet_result
+    context["worksheet"] = ws or {}
+    if err_ws:
+        errors["worksheet"] = err_ws
+
+    prod, err_prod = product_result
+    context["product"] = prod or {}
+    if err_prod:
+        errors["product"] = err_prod
+
+    # Helpers for the next parallel phase
+    async def get_brand():
+        brand_data = None
+        # Try product.expand.brand_id first
+        product = context.get("product", {})
+        if product:
+            brand_data = product.get("expand", {}).get("brand_id")
+        # Also try campaign.expand.product_id.expand.brand_id
+        if not brand_data and expand.get("product_id"):
+            brand_data = expand["product_id"].get("expand", {}).get("brand_id")
+
+        if brand_data:
+            return brand_data, None
+
         # Fallback: fetch first brandRef from worksheet
         worksheet = context.get("worksheet", {})
         brand_refs = worksheet.get("brandRefs", [])
@@ -117,35 +128,41 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
                     "get_record",
                     {"collection": "brand_identities", "record_id": brand_refs[0]},
                 )
-                brand, err = parse_mcp_result(result)
-                context["brandIdentity"] = brand or {}
-                if err:
-                    errors["brandIdentity"] = err
+                return parse_mcp_result(result)
             except Exception as e:
                 logger.warning(f"Failed to fetch brand identity: {e}")
-                context["brandIdentity"] = {}
-                errors["brandIdentity"] = str(e)
-        else:
-            context["brandIdentity"] = {}
+                return {}, str(e)
+        return {}, None
 
-    # 5. Fetch Customer Profile from worksheet.customerRefs
-    worksheet = context.get("worksheet", {})
-    customer_refs = worksheet.get("customerRefs", [])
-    if customer_refs and len(customer_refs) > 0:
-        try:
-            result = await execute_mcp_tool(
-                "get_record",
-                {"collection": "customer_personas", "record_id": customer_refs[0]},
-            )
-            profile, err = parse_mcp_result(result)
-            context["customerProfile"] = profile or {}
-            if err:
-                errors["customerProfile"] = err
-        except Exception as e:
-            logger.warning(f"Failed to fetch customer profile: {e}")
-            context["customerProfile"] = {}
-            errors["customerProfile"] = str(e)
-    else:
-        context["customerProfile"] = {}
+    async def get_customer_profile():
+        worksheet = context.get("worksheet", {})
+        customer_refs = worksheet.get("customerRefs", [])
+        if customer_refs and len(customer_refs) > 0:
+            try:
+                result = await execute_mcp_tool(
+                    "get_record",
+                    {"collection": "customer_personas", "record_id": customer_refs[0]},
+                )
+                return parse_mcp_result(result)
+            except Exception as e:
+                logger.warning(f"Failed to fetch customer profile: {e}")
+                return {}, str(e)
+        return {}, None
+
+    # Phase 2: Fetch Brand Identity and Customer Profile concurrently
+    brand_result, customer_result = await asyncio.gather(
+        get_brand(),
+        get_customer_profile()
+    )
+
+    brand, err_brand = brand_result
+    context["brandIdentity"] = brand or {}
+    if err_brand:
+        errors["brandIdentity"] = err_brand
+
+    profile, err_profile = customer_result
+    context["customerProfile"] = profile or {}
+    if err_profile:
+        errors["customerProfile"] = err_profile
 
     return context, errors
