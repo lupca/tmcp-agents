@@ -5,7 +5,7 @@ from typing import AsyncGenerator
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core.llm_factory import get_llm_from_config
-from app.utils.llm import parse_json_response
+from app.utils.llm import parse_json_response, get_text_content
 from marketing_team.prompts import CUSTOMER_PROFILE_PROMPT
 from app.tools.mcp_bridge import execute_mcp_tool
 from app.utils.sse import sse_event
@@ -82,9 +82,10 @@ async def customer_profile_event_generator(
         # --- Step 4: Stream tokens ---
         full_content = ""
         async for chunk in llm.astream(messages):
-            if chunk.content:
-                full_content += chunk.content
-                yield sse_event("chunk", content=chunk.content)
+            content = get_text_content(chunk.content)
+            if content:
+                full_content += content
+                yield sse_event("chunk", content=content)
 
         # --- Step 5: Parse JSON and emit done ---
         try:

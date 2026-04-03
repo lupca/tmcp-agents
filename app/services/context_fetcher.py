@@ -22,6 +22,7 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
 
     # 1. Fetch Campaign with expand to get product->brand chain
     try:
+        logger.info(f"Fetching campaign {campaign_id} with expand...")
         result = await execute_mcp_tool(
             "get_record",
             {
@@ -53,6 +54,7 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
         worksheet_id = campaign_data.get("worksheet_id")
         if worksheet_id:
             try:
+                logger.info(f"Fetching worksheet {worksheet_id} separately...")
                 result = await execute_mcp_tool(
                     "get_record",
                     {"collection": "worksheets", "record_id": worksheet_id},
@@ -76,6 +78,7 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
         product_id = campaign_data.get("product_id")
         if product_id:
             try:
+                logger.info(f"Fetching product {product_id} separately with brand expand...")
                 result = await execute_mcp_tool(
                     "get_record",
                     {
@@ -113,6 +116,7 @@ async def fetch_campaign_context(campaign_id: str) -> Tuple[Dict[str, Any], Dict
         brand_refs = worksheet.get("brandRefs", [])
         if brand_refs and len(brand_refs) > 0:
             try:
+                logger.info(f"Fetching fallback brand {brand_refs[0]} from worksheet...")
                 result = await execute_mcp_tool(
                     "get_record",
                     {"collection": "brand_identities", "record_id": brand_refs[0]},

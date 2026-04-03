@@ -107,7 +107,7 @@ async def content_briefs_event_generator(
     """
     try:
         # Step 1: Fetch campaign context
-        yield sse_event("status", status="active", agent="ContentBriefs", step="Fetching campaign context via MCP...")
+        yield sse_event("status", status="active", agent="ContentBriefs", step=f"Fetching context for campaign ID: {campaign_id}...")
         context, errors = await fetch_campaign_context(campaign_id)
 
         if errors.get("campaign"):

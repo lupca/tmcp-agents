@@ -5,7 +5,7 @@ from app.tools.mcp_bridge import auth_token_var, execute_mcp_tool, parse_mcp_res
 
 async def main():
     auth_token_var.set("")
-    camp_id = "9b7fcx0b4qtlc7t"
+    camp_id = "ykc5c69kh8edmr9"
     print(f"Testing with campaign ID: {camp_id}")
     
     ctx, errs = await fetch_campaign_context(camp_id)

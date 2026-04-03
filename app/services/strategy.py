@@ -8,7 +8,7 @@ from app.tools.mcp_bridge import execute_mcp_tool
 from app.core.llm_factory import get_llm_from_config
 from marketing_team.prompts import MARKETING_STRATEGY_PROMPT
 from app.utils.sse import sse_event
-from app.utils.llm import parse_json_response
+from app.utils.llm import parse_json_response, get_text_content
 
 async def marketing_strategy_event_generator(
     worksheet_id: str,
@@ -147,8 +147,10 @@ async def marketing_strategy_event_generator(
         # --- Step 5: Stream Tokens ---
         full_content = ""
         async for chunk in llm.astream(messages):
-            full_content += chunk.content
-            yield sse_event("chunk", content=chunk.content)
+            content = get_text_content(chunk.content)
+            if content:
+                full_content += content
+                yield sse_event("chunk", content=content)
 
         # --- Step 6: Finalize (Parse JSON) ---
         try:
