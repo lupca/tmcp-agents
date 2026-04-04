@@ -19,6 +19,19 @@ logger = logging.getLogger(__name__)
 FUNNEL_STAGES = ["Awareness", "Consideration", "Conversion", "Retention"]
 
 
+async def _save_brief(record_data: dict, stage: str) -> bool:
+    try:
+        save_result = await execute_mcp_tool("create_record", record_data)
+        _, save_err = parse_mcp_result(save_result)
+        if save_err:
+            logger.warning(f"Failed to save brief: {save_err}")
+            return False
+        return True
+    except Exception as e:
+        logger.warning(f"Failed to save brief for {stage}: {e}")
+        return False
+
+
 async def _generate_briefs_for_stage(
     stage: str,
     num_angles: int,
@@ -133,9 +146,10 @@ async def content_briefs_event_generator(
         # Step 3: Save all generated briefs to PocketBase
         yield sse_event("status", status="active", agent="ContentBriefs", step="Saving content briefs to database...")
 
-        total_created = 0
         stage_errors = []
+        save_tasks = []
 
+        # Extract events to yield sequentially before concurrent saving
         for result in results:
             stage = result["stage"]
             if result["error"]:
@@ -146,32 +160,30 @@ async def content_briefs_event_generator(
 
             angles = result["angles"]
             yield sse_event("status", status="active", agent="ContentBriefs",
-                            step=f"Saving {len(angles)} briefs for {stage}...")
+                            step=f"Queuing {len(angles)} briefs for {stage} for saving...")
 
             for angle in angles:
-                try:
-                    record_data = {
-                        "collection": "content_briefs",
-                        "data": {
-                            "workspace_id": workspace_id,
-                            "campaign_id": campaign_id,
-                            "angle_name": angle.get("angle_name", "Untitled"),
-                            "funnel_stage": stage,
-                            "psychological_angle": angle.get("psychological_angle", "Logic"),
-                            "pain_point_focus": angle.get("pain_point_focus", ""),
-                            "key_message_variation": angle.get("key_message_variation", ""),
-                            "call_to_action_direction": angle.get("call_to_action_direction", ""),
-                            "brief": angle.get("brief", ""),
-                        },
-                    }
-                    save_result = await execute_mcp_tool("create_record", record_data)
-                    _, save_err = parse_mcp_result(save_result)
-                    if save_err:
-                        logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
-                except Exception as e:
-                    logger.warning(f"Failed to save brief for {stage}: {e}")
+                record_data = {
+                    "collection": "content_briefs",
+                    "data": {
+                        "workspace_id": workspace_id,
+                        "campaign_id": campaign_id,
+                        "angle_name": angle.get("angle_name", "Untitled"),
+                        "funnel_stage": stage,
+                        "psychological_angle": angle.get("psychological_angle", "Logic"),
+                        "pain_point_focus": angle.get("pain_point_focus", ""),
+                        "key_message_variation": angle.get("key_message_variation", ""),
+                        "call_to_action_direction": angle.get("call_to_action_direction", ""),
+                        "brief": angle.get("brief", ""),
+                    },
+                }
+                save_tasks.append(_save_brief(record_data, stage))
+
+        # Execute all save tasks concurrently
+        total_created = 0
+        if save_tasks:
+            save_results = await asyncio.gather(*save_tasks)
+            total_created = sum(1 for success in save_results if success)
 
         # Step 4: Done
         if stage_errors:
