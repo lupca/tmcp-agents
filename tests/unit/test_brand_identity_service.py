@@ -35,7 +35,7 @@ class TestParseJsonResponse:
         assert result["brandName"] == "Test"
 
     def test_parse_invalid_json_raises(self):
-        with pytest.raises(ValueError, match="Could not parse JSON"):
+        with pytest.raises(ValueError, match="Could not parse valid JSON"):
             parse_json_response("This is not JSON at all")
 
     def test_parse_full_brand_identity(self):
@@ -90,7 +90,7 @@ class TestBrandIdentityEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.brand.execute_mcp_tool", new_callable=AsyncMock, return_value=mock_mcp_result), \
-             patch("app.services.brand.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.brand.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in brand_identity_event_generator("ws123", "English"):
@@ -138,7 +138,7 @@ class TestBrandIdentityEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.brand.execute_mcp_tool", new_callable=AsyncMock, return_value=mock_mcp_result), \
-             patch("app.services.brand.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.brand.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in brand_identity_event_generator("ws123", "English"):
