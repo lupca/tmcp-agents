@@ -82,7 +82,7 @@ class TestCustomerProfileEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.customer.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.customer.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.customer.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in customer_profile_event_generator("brand_123", "English"):
@@ -142,7 +142,7 @@ class TestCustomerProfileEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.customer.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.customer.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.customer.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in customer_profile_event_generator("brand_123", "English"):

@@ -36,6 +36,8 @@ def parse_json_response(text: any) -> dict:
         except json.JSONDecodeError:
             pass
 
+    raise ValueError(f"Could not parse valid JSON from output: {text}")
+
 
 def get_text_content(content: any) -> str:
     """Extract string content from LangChain message content (which can be a list or dict)."""
