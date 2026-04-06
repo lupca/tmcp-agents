@@ -1,0 +1,3 @@
+## 2024-05-24 - N+1 MCP Request Bottleneck in Async Generators
+**Learning:** Sequential `execute_mcp_tool` calls inside `for` loops in async generators (like `content_briefs_event_generator` and `batch_generate_event_stream`) cause severe N+1 latency. However, simply wrapping these in `asyncio.gather` fails if the loop contains `yield` statements for Server-Sent Events (SSE).
+**Action:** Extract the database write logic into a separate helper coroutine. In the main generator, iterate first to `yield` the synchronous SSE events and append the helper coroutines to a task list, then `await asyncio.gather(*tasks)` outside the loop.
