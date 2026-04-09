@@ -57,33 +57,49 @@ async def marketing_strategy_event_generator(
             yield sse_event("error", error=f"Failed to fetch worksheet: {str(e)}")
             return
 
-        # 2. Fetch Brand Identity
+        # 2. Yield Start Status Events
         yield sse_event("status", status="fetching_brand", agent="MarketingStrategist")
+        yield sse_event("status", status="fetching_icp", agent="MarketingStrategist")
+        if product_id:
+            yield sse_event("status", status="fetching_product", agent="MarketingStrategist")
+
+        # 3. Parallel Fetch: Brand Identity, Customer Profile, Product
+        tasks = [
+            execute_mcp_tool("get_record", _mcp_args("brand_identities", brand_identity_id)),
+            execute_mcp_tool("get_record", _mcp_args("customer_personas", customer_profile_id))
+        ]
+        if product_id:
+            tasks.append(execute_mcp_tool("get_record", _mcp_args("products_services", product_id)))
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Parse Brand Identity
         try:
-            brand_result = await execute_mcp_tool("get_record", _mcp_args("brand_identities", brand_identity_id))
-            brand_data_raw = brand_result.content[0].text
+            if isinstance(results[0], Exception):
+                raise results[0]
+            brand_data_raw = results[0].content[0].text
             brand_parsed = json.loads(brand_data_raw)
         except Exception as e:
             yield sse_event("error", error=f"Failed to fetch brand identity: {str(e)}")
             return
 
-        # 3. Fetch Customer Profile
-        yield sse_event("status", status="fetching_icp", agent="MarketingStrategist")
+        # Parse Customer Profile
         try:
-            icp_result = await execute_mcp_tool("get_record", _mcp_args("customer_personas", customer_profile_id))
-            icp_data_raw = icp_result.content[0].text
+            if isinstance(results[1], Exception):
+                raise results[1]
+            icp_data_raw = results[1].content[0].text
             icp_parsed = json.loads(icp_data_raw)
         except Exception as e:
             yield sse_event("error", error=f"Failed to fetch customer profile: {str(e)}")
             return
 
-        # 4. Fetch Product (Optional)
+        # Parse Product (Optional)
         product_parsed = {}
         if product_id:
-            yield sse_event("status", status="fetching_product", agent="MarketingStrategist")
             try:
-                product_result = await execute_mcp_tool("get_record", _mcp_args("products_services", product_id))
-                product_data_raw = product_result.content[0].text
+                if isinstance(results[2], Exception):
+                    raise results[2]
+                product_data_raw = results[2].content[0].text
                 product_parsed = json.loads(product_data_raw)
             except Exception as e:
                 # Non-fatal if product fetch fails, but log it or send error event.
