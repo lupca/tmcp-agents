@@ -148,7 +148,10 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
-            for angle in angles:
+            # ⚡ Bolt Optimization: Fix N+1 database write problem
+            # Replaced sequential DB inserts with concurrent asyncio.gather.
+            # This significantly reduces latency when saving multiple generated briefs.
+            async def _save_brief(angle):
                 try:
                     record_data = {
                         "collection": "content_briefs",
@@ -168,10 +171,15 @@ async def content_briefs_event_generator(
                     _, save_err = parse_mcp_result(save_result)
                     if save_err:
                         logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
+                        return False
+                    return True
                 except Exception as e:
                     logger.warning(f"Failed to save brief for {stage}: {e}")
+                    return False
+
+            save_tasks = [_save_brief(angle) for angle in angles]
+            save_results = await asyncio.gather(*save_tasks)
+            total_created += sum(1 for res in save_results if res)
 
         # Step 4: Done
         if stage_errors:

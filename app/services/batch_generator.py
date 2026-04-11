@@ -150,8 +150,10 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
-        for variant in generated_variants:
+        # ⚡ Bolt Optimization: Fix N+1 database write problem
+        # Replaced sequential DB inserts with concurrent asyncio.gather.
+        # This significantly reduces latency when generating and saving multiple platform variants.
+        async def _save_variant(variant):
             metadata = {
                 "hashtags": variant.get("hashtags", []),
                 "call_to_action": variant.get("callToAction", ""),
@@ -176,8 +178,10 @@ async def _generate_variants_for_master(
                 "metadata": json.dumps(metadata),
             }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+            return await _create_record("platform_variants", record_data)
+
+        save_tasks = [_save_variant(v) for v in generated_variants]
+        created_variants = list(await asyncio.gather(*save_tasks))
 
         return created_variants
 

@@ -90,7 +90,7 @@ class TestBrandIdentityEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.brand.execute_mcp_tool", new_callable=AsyncMock, return_value=mock_mcp_result), \
-             patch("app.services.brand.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.brand.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in brand_identity_event_generator("ws123", "English"):
@@ -138,7 +138,7 @@ class TestBrandIdentityEventGenerator:
         mock_llm.astream = mock_astream
 
         with patch("app.services.brand.execute_mcp_tool", new_callable=AsyncMock, return_value=mock_mcp_result), \
-             patch("app.services.brand.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.brand.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in brand_identity_event_generator("ws123", "English"):
