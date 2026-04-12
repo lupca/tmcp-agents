@@ -57,38 +57,43 @@ async def marketing_strategy_event_generator(
             yield sse_event("error", error=f"Failed to fetch worksheet: {str(e)}")
             return
 
-        # 2. Fetch Brand Identity
+        # Helper to fetch and parse a record
+        async def _fetch_record(collection: str, record_id: str) -> dict:
+            if not record_id:
+                return {}
+            result = await execute_mcp_tool("get_record", _mcp_args(collection, record_id))
+            return json.loads(result.content[0].text)
+
+        # Pre-emit SSE status events sequentially (required for UI before gather)
         yield sse_event("status", status="fetching_brand", agent="MarketingStrategist")
-        try:
-            brand_result = await execute_mcp_tool("get_record", _mcp_args("brand_identities", brand_identity_id))
-            brand_data_raw = brand_result.content[0].text
-            brand_parsed = json.loads(brand_data_raw)
-        except Exception as e:
-            yield sse_event("error", error=f"Failed to fetch brand identity: {str(e)}")
-            return
-
-        # 3. Fetch Customer Profile
         yield sse_event("status", status="fetching_icp", agent="MarketingStrategist")
-        try:
-            icp_result = await execute_mcp_tool("get_record", _mcp_args("customer_personas", customer_profile_id))
-            icp_data_raw = icp_result.content[0].text
-            icp_parsed = json.loads(icp_data_raw)
-        except Exception as e:
-            yield sse_event("error", error=f"Failed to fetch customer profile: {str(e)}")
-            return
-
-        # 4. Fetch Product (Optional)
-        product_parsed = {}
         if product_id:
             yield sse_event("status", status="fetching_product", agent="MarketingStrategist")
-            try:
-                product_result = await execute_mcp_tool("get_record", _mcp_args("products_services", product_id))
-                product_data_raw = product_result.content[0].text
-                product_parsed = json.loads(product_data_raw)
-            except Exception as e:
-                # Non-fatal if product fetch fails, but log it or send error event.
-                # For now, we just skip product context if it fails.
-                print(f"Failed to fetch product: {str(e)}")
+
+        # 2, 3, 4. Fetch Brand Identity, Customer Profile, and Product Concurrently
+        tasks = [
+            _fetch_record("brand_identities", brand_identity_id),
+            _fetch_record("customer_personas", customer_profile_id),
+            _fetch_record("products_services", product_id)
+        ]
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Check critical results (Brand and ICP)
+        for i, (name, res) in enumerate(zip(["Brand Identity", "Customer Profile"], results[:2])):
+            if isinstance(res, Exception):
+                yield sse_event("error", error=f"Failed to fetch {name.lower()}: {str(res)}")
+                return
+
+        brand_parsed = results[0]
+        icp_parsed = results[1]
+
+        # Check optional product result
+        product_parsed = {}
+        if isinstance(results[2], Exception):
+            print(f"Failed to fetch product: {str(results[2])}")
+        else:
+            product_parsed = results[2]
 
         # --- Step 4: Build Prompt ---
         yield sse_event("status", status="analyzing", agent="MarketingStrategist")
@@ -155,8 +160,11 @@ async def marketing_strategy_event_generator(
         # --- Step 6: Finalize (Parse JSON) ---
         try:
             strategy_data = parse_json_response(full_content)
+            if strategy_data is None and full_content:
+                # parse_json_response returns None for some invalid JSON inputs instead of raising ValueError
+                raise ValueError("Parsed result was None")
             yield sse_event("done", marketingStrategy=strategy_data)
-        except ValueError as e:
+        except Exception as e:
             yield sse_event("error", error=f"Generated content was not valid JSON: {str(e)}")
 
     except Exception as e:
