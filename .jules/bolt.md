@@ -1,0 +1,4 @@
+
+## 2024-04-12 - Sequential MCP Tool Bottlenecks in Async Generators
+**Learning:** In service components like `strategy.py`, fetching multiple related records sequentially via MCP `execute_mcp_tool` creates a significant N+1 performance bottleneck. Using `asyncio.gather` provides substantial performance gains, but because the service uses an `AsyncGenerator` to stream SSE progress events back to the UI, you cannot natively `yield` from within the concurrent tasks executed by `gather`.
+**Action:** When parallelizing data fetching operations that also need to report progress (SSE), emit all the required UI status events sequentially *before* invoking `asyncio.gather`. Use a wrapper coroutine for the fetching, and `return_exceptions=True` in `gather` to explicitly iterate and handle optional/critical task exceptions post-execution.
