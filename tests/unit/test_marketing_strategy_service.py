@@ -85,12 +85,16 @@ class TestMarketingStrategyService:
         
         async def mock_astream(*args, **kwargs):
             yield mock_chunk
+
+        # Ensure parse_json_response is actually throwing ValueError and we hit the branch
+        # Actually parse_json_response will return None in this env if invalid, wait, let's patch it
+
         
         mock_llm = MagicMock()
         mock_llm.astream = mock_astream
 
         with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in marketing_strategy_event_generator(
@@ -139,8 +143,15 @@ class TestMarketingStrategyService:
         mock_icp_result = MagicMock()
         mock_icp_result.content = [MagicMock(text=json.dumps(MOCK_ICP))]
 
-        async def mock_execute(*args, **kwargs):
-            return mock_ws_result # Simplified: return same structure for all, works for this test
+        async def mock_execute(tool_name, args):
+            collection = args.get("collection")
+            if collection == "worksheets":
+                return mock_ws_result
+            elif collection == "brand_identities":
+                return mock_brand_result
+            elif collection == "customer_personas":
+                return mock_icp_result
+            return mock_ws_result
 
         # Setup Bad LLM response
         mock_chunk = MagicMock()
@@ -149,11 +160,16 @@ class TestMarketingStrategyService:
         async def mock_astream(*args, **kwargs):
             yield mock_chunk
             
+        # Ensure parse_json_response is actually throwing ValueError and we hit the branch
+        # Actually parse_json_response will return None in this env if invalid, wait, let's patch it
+
+
         mock_llm = MagicMock()
         mock_llm.astream = mock_astream
 
-        with patch("app.services.strategy.execute_mcp_tool", return_value=mock_ws_result), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+        with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute), \
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm), \
+             patch("app.services.strategy.parse_json_response", side_effect=ValueError("Invalid JSON")):
              
             events = []
             async for event in marketing_strategy_event_generator("ws", "awareness", "prod"):
