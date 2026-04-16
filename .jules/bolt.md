@@ -1,0 +1,3 @@
+## 2026-04-16 - [Bolt Optimization: Batch MCP create_record via asyncio.gather]
+**Learning:** Resolving N+1 database write bottlenecks when saving multiple generated records via MCP tool calls requires explicitly extracting the single record creation logic into an independent coroutine wrapper and calling it with asyncio.gather. Doing this preserves error handling while allowing the asynchronous database layer to persist the data concurrently.
+**Action:** Always prefer batch concurrent insertion by encapsulating `execute_mcp_tool('create_record')` in a helper coroutine combined with `asyncio.gather` rather than sequential iteration during batch processing patterns.
