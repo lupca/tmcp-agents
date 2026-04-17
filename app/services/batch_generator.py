@@ -150,8 +150,7 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
-        for variant in generated_variants:
+        async def _create_variant_record(variant: dict) -> dict:
             metadata = {
                 "hashtags": variant.get("hashtags", []),
                 "call_to_action": variant.get("callToAction", ""),
@@ -176,10 +175,14 @@ async def _generate_variants_for_master(
                 "metadata": json.dumps(metadata),
             }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+            return await _create_record("platform_variants", record_data)
 
-        return created_variants
+        # ⚡ Bolt Optimization: Use asyncio.gather to concurrently create platform variant records,
+        # avoiding the N+1 query bottleneck from sequential MCP tool calls.
+        tasks = [_create_variant_record(v) for v in generated_variants]
+        created_variants = await asyncio.gather(*tasks)
+
+        return list(created_variants)
 
 
 async def batch_generate_event_stream(
