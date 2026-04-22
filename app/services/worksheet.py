@@ -1,5 +1,6 @@
 import logging
 import json
+import asyncio
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -35,25 +36,35 @@ async def worksheet_event_generator(
 
         # Fetch Brands
         brand_contexts = []
-        if brand_ids:
+        safe_brand_ids = brand_ids or []
+        if safe_brand_ids:
             yield sse_event("status", status="fetching_brands", agent="MarketingStrategist")
-            for bid in brand_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("brand_identities", bid))
-                    brand_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch brand {bid}: {e}")
+            brand_tasks = [execute_mcp_tool("get_record", _mcp_args("brand_identities", bid)) for bid in safe_brand_ids]
+            brand_results = await asyncio.gather(*brand_tasks, return_exceptions=True)
+            for bid, res in zip(safe_brand_ids, brand_results):
+                if isinstance(res, Exception):
+                    logger.warning(f"Failed to fetch brand {bid}: {res}")
+                else:
+                    try:
+                        brand_contexts.append(json.loads(res.content[0].text))
+                    except Exception as e:
+                        logger.warning(f"Failed to parse brand {bid}: {e}")
 
         # Fetch Customers
         customer_contexts = []
-        if customer_ids:
+        safe_customer_ids = customer_ids or []
+        if safe_customer_ids:
             yield sse_event("status", status="fetching_customers", agent="MarketingStrategist")
-            for cid in customer_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("customer_personas", cid))
-                    customer_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch customer {cid}: {e}")
+            customer_tasks = [execute_mcp_tool("get_record", _mcp_args("customer_personas", cid)) for cid in safe_customer_ids]
+            customer_results = await asyncio.gather(*customer_tasks, return_exceptions=True)
+            for cid, res in zip(safe_customer_ids, customer_results):
+                if isinstance(res, Exception):
+                    logger.warning(f"Failed to fetch customer {cid}: {res}")
+                else:
+                    try:
+                        customer_contexts.append(json.loads(res.content[0].text))
+                    except Exception as e:
+                        logger.warning(f"Failed to parse customer {cid}: {e}")
 
         yield sse_event("status", status="thinking", agent="MarketingStrategist")
 
