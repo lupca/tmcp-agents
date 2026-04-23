@@ -150,7 +150,9 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
+        # Optimization: Parallelize creation of platform variants using asyncio.gather.
+        # Impact: Eliminates N+1 database write bottleneck, reducing total write latency.
+        create_tasks = []
         for variant in generated_variants:
             metadata = {
                 "hashtags": variant.get("hashtags", []),
@@ -176,8 +178,9 @@ async def _generate_variants_for_master(
                 "metadata": json.dumps(metadata),
             }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+            create_tasks.append(_create_record("platform_variants", record_data))
+
+        created_variants = await asyncio.gather(*create_tasks)
 
         return created_variants
 
