@@ -1,7 +1,5 @@
 import asyncio
-import json
 import logging
-import uuid
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -148,30 +146,37 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
+            save_tasks = []
             for angle in angles:
-                try:
-                    record_data = {
-                        "collection": "content_briefs",
-                        "data": {
-                            "workspace_id": workspace_id,
-                            "campaign_id": campaign_id,
-                            "angle_name": angle.get("angle_name", "Untitled"),
-                            "funnel_stage": stage,
-                            "psychological_angle": angle.get("psychological_angle", "Logic"),
-                            "pain_point_focus": angle.get("pain_point_focus", ""),
-                            "key_message_variation": angle.get("key_message_variation", ""),
-                            "call_to_action_direction": angle.get("call_to_action_direction", ""),
-                            "brief": angle.get("brief", ""),
-                        },
-                    }
-                    save_result = await execute_mcp_tool("create_record", record_data)
-                    _, save_err = parse_mcp_result(save_result)
-                    if save_err:
-                        logger.warning(f"Failed to save brief: {save_err}")
+                record_data = {
+                    "collection": "content_briefs",
+                    "data": {
+                        "workspace_id": workspace_id,
+                        "campaign_id": campaign_id,
+                        "angle_name": angle.get("angle_name", "Untitled"),
+                        "funnel_stage": stage,
+                        "psychological_angle": angle.get("psychological_angle", "Logic"),
+                        "pain_point_focus": angle.get("pain_point_focus", ""),
+                        "key_message_variation": angle.get("key_message_variation", ""),
+                        "call_to_action_direction": angle.get("call_to_action_direction", ""),
+                        "brief": angle.get("brief", ""),
+                    },
+                }
+                save_tasks.append(execute_mcp_tool("create_record", record_data))
+
+            try:
+                save_results = await asyncio.gather(*save_tasks, return_exceptions=True)
+                for res in save_results:
+                    if isinstance(res, Exception):
+                        logger.warning(f"Failed to save brief for {stage}: {res}")
                     else:
-                        total_created += 1
-                except Exception as e:
-                    logger.warning(f"Failed to save brief for {stage}: {e}")
+                        _, save_err = parse_mcp_result(res)
+                        if save_err:
+                            logger.warning(f"Failed to save brief: {save_err}")
+                        else:
+                            total_created += 1
+            except Exception as e:
+                logger.warning(f"Failed to save brief batch for {stage}: {e}")
 
         # Step 4: Done
         if stage_errors:

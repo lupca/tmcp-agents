@@ -1,0 +1,3 @@
+## 2024-04-24 - [Parallelize DB Writes for Content Briefs via MCP Tool]
+**Learning:** Sequential database operations via `execute_mcp_tool("create_record", ...)` create an N+1 performance bottleneck when iterating over generated AI items, especially in asynchronous SSE endpoint generators (e.g., `content_briefs_event_generator`).
+**Action:** When a loop involves multiple independent database write tasks, accumulate them into a list and await them concurrently using `asyncio.gather(*tasks, return_exceptions=True)`. This preserves asynchronous execution capabilities without sacrificing SSE progress updates, as parallelization can be done within functional batches (e.g., all 6 angles for a specific funnel stage).
