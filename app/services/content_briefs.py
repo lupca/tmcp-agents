@@ -1,7 +1,6 @@
 import asyncio
-import json
 import logging
-import uuid
+import time
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -148,7 +147,15 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
-            for angle in angles:
+            # ⚡ Bolt Optimization: Parallel DB Saves via asyncio.gather
+            # Why: Prevents N+1 query problem by saving briefs for a stage concurrently
+            #      instead of awaiting them sequentially in a for loop. Note: While we could batch
+            #      these if the underlying DB natively supported it well, executing them concurrently
+            #      still yields significant speedup over strict sequential inserts.
+            # Impact: Speeds up the I/O-bound saving step by overlapping the network wait time
+            #         for each record creation.
+            start_time = time.time()
+            async def _save_brief(angle):
                 try:
                     record_data = {
                         "collection": "content_briefs",
@@ -168,10 +175,19 @@ async def content_briefs_event_generator(
                     _, save_err = parse_mcp_result(save_result)
                     if save_err:
                         logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
+                        return False
+                    return True
                 except Exception as e:
                     logger.warning(f"Failed to save brief for {stage}: {e}")
+                    return False
+
+            save_tasks = [_save_brief(angle) for angle in angles]
+            save_results = await asyncio.gather(*save_tasks)
+            successful_saves = sum(1 for res in save_results if res)
+            total_created += successful_saves
+
+            elapsed = time.time() - start_time
+            logger.info(f"⚡ Bolt: Saved {successful_saves} briefs concurrently for {stage} in {elapsed:.3f}s")
 
         # Step 4: Done
         if stage_errors:

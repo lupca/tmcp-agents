@@ -1,0 +1,3 @@
+## 2026-04-27 - Parallelize Content Brief Database Saves
+**Learning:** Parallelizing database insertions over sequential `for` loops, particularly for multiple generated items per stage in a batch processing workflow, is necessary to mitigate N+1 query latency issues when persisting output from LangGraph workflows or LLMs to the database via MCP tools.
+**Action:** Always prefer `asyncio.gather` (or batched endpoints if available) over sequential iterations when saving multiple independent records generated in a single stage, as it preserves sequential SSE updates for the UI while heavily parallelizing the underlying I/O operations.
