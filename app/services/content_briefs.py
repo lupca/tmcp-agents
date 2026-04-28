@@ -148,30 +148,36 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
-            for angle in angles:
+            # ⚡ Bolt: Parallelize database inserts using asyncio.gather to avoid N+1 query bottlenecks
+            async def _save_angle(angle_data, current_stage):
                 try:
-                    record_data = {
+                    record = {
                         "collection": "content_briefs",
                         "data": {
                             "workspace_id": workspace_id,
                             "campaign_id": campaign_id,
-                            "angle_name": angle.get("angle_name", "Untitled"),
-                            "funnel_stage": stage,
-                            "psychological_angle": angle.get("psychological_angle", "Logic"),
-                            "pain_point_focus": angle.get("pain_point_focus", ""),
-                            "key_message_variation": angle.get("key_message_variation", ""),
-                            "call_to_action_direction": angle.get("call_to_action_direction", ""),
-                            "brief": angle.get("brief", ""),
+                            "angle_name": angle_data.get("angle_name", "Untitled"),
+                            "funnel_stage": current_stage,
+                            "psychological_angle": angle_data.get("psychological_angle", "Logic"),
+                            "pain_point_focus": angle_data.get("pain_point_focus", ""),
+                            "key_message_variation": angle_data.get("key_message_variation", ""),
+                            "call_to_action_direction": angle_data.get("call_to_action_direction", ""),
+                            "brief": angle_data.get("brief", ""),
                         },
                     }
-                    save_result = await execute_mcp_tool("create_record", record_data)
-                    _, save_err = parse_mcp_result(save_result)
-                    if save_err:
-                        logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
+                    res = await execute_mcp_tool("create_record", record)
+                    _, err = parse_mcp_result(res)
+                    if err:
+                        logger.warning(f"Failed to save brief: {err}")
+                        return False
+                    return True
                 except Exception as e:
-                    logger.warning(f"Failed to save brief for {stage}: {e}")
+                    logger.warning(f"Failed to save brief for {current_stage}: {e}")
+                    return False
+
+            save_tasks = [_save_angle(angle, stage) for angle in angles]
+            save_results = await asyncio.gather(*save_tasks)
+            total_created += sum(1 for success in save_results if success)
 
         # Step 4: Done
         if stage_errors:
