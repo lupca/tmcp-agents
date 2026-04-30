@@ -1,0 +1,3 @@
+## 2024-05-01 - [Parallelizing MCP Fetch Requests]
+**Learning:** In the backend `worksheet_event_generator` (and similarly for other event generators), iterating over record IDs and yielding sequential `execute_mcp_tool` calls causes severe N+1 I/O blocking, drastically increasing TTFT (Time To First Token) for the LLM pipeline.
+**Action:** Always wrap concurrent MCP I/O tasks within an inner async closure and dispatch them using `asyncio.gather()`. Since `asyncio.gather` executes the entire batch concurrently, wrapping the tool execution within a closure also ensures that individual tool failures don't short-circuit the entire block, as they can be caught and returned as `None` or filtered out.
