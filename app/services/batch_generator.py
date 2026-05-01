@@ -150,36 +150,41 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
-        for variant in generated_variants:
-            metadata = {
-                "hashtags": variant.get("hashtags", []),
-                "call_to_action": variant.get("callToAction", ""),
-                "summary": variant.get("summary", ""),
-                "character_count": variant.get("character_count", 0),
-                "platform_tips": variant.get("platform_tips", ""),
-                "confidence_score": variant.get("confidence_score", 0),
-                "optimization_notes": variant.get("optimization_notes", ""),
-                "seo_title": variant.get("seoTitle", ""),
-                "seo_description": variant.get("seoDescription", ""),
-                "seo_keywords": variant.get("seoKeywords", []),
-            }
+        async def _save_variant(variant: dict) -> dict | None:
+            try:
+                metadata = {
+                    "hashtags": variant.get("hashtags", []),
+                    "call_to_action": variant.get("callToAction", ""),
+                    "summary": variant.get("summary", ""),
+                    "character_count": variant.get("character_count", 0),
+                    "platform_tips": variant.get("platform_tips", ""),
+                    "confidence_score": variant.get("confidence_score", 0),
+                    "optimization_notes": variant.get("optimization_notes", ""),
+                    "seo_title": variant.get("seoTitle", ""),
+                    "seo_description": variant.get("seoDescription", ""),
+                    "seo_keywords": variant.get("seoKeywords", []),
+                }
 
-            record_data = {
-                "workspace_id": workspace_id,
-                "master_content_id": master_id,
-                "platform": variant.get("_platform"),
-                "adapted_copy": variant.get("adapted_copy", ""),
-                "publish_status": "draft",
-                "scheduled_at": None,
-                "platformMediaIds": [],
-                "metadata": json.dumps(metadata),
-            }
+                record_data = {
+                    "workspace_id": workspace_id,
+                    "master_content_id": master_id,
+                    "platform": variant.get("_platform"),
+                    "adapted_copy": variant.get("adapted_copy", ""),
+                    "publish_status": "draft",
+                    "scheduled_at": None,
+                    "platformMediaIds": [],
+                    "metadata": json.dumps(metadata),
+                }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+                created = await _create_record("platform_variants", record_data)
+                return created
+            except Exception as e:
+                logger.error(f"Failed to save variant for master {master_id}: {e}")
+                return None
 
-        return created_variants
+        save_tasks = [_save_variant(v) for v in generated_variants]
+        results = await asyncio.gather(*save_tasks)
+        return [r for r in results if r is not None]
 
 
 async def batch_generate_event_stream(
