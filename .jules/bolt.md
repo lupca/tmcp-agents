@@ -1,0 +1,3 @@
+## 2026-05-01 - [Database write optimization via MCP tools]
+**Learning:** Sequential calls to MCP tools for creating records (e.g., `execute_mcp_tool("create_record", ...)`) inside loops cause severe N+1 query bottlenecks in batch workflows. Parallelizing database operations via `asyncio.gather()` provides significant performance improvements without sacrificing code readability.
+**Action:** When implementing batch saves or multi-record creation, wrap individual saves in an async closure with a `try...except` block, and use `asyncio.gather()` to dispatch all MCP requests concurrently to prevent single failures from aborting the batch process.
