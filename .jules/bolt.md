@@ -1,0 +1,3 @@
+## 2024-03-24 - Parallelized MCP tool calls in strategy generator
+**Learning:** In the `marketing_strategy_event_generator` (`app/services/strategy.py`), retrieving related records via MCP tool calls (Brand Identity, Customer Persona, Product/Service) was done sequentially, leading to an N+1 fetching bottleneck.
+**Action:** Used `asyncio.gather()` to fetch the independent `brand`, `icp`, and `product` records concurrently after the initial `worksheet` fetch provided their IDs. This required refactoring the tool calls into small async closure functions (`fetch_brand`, `fetch_icp`, etc.) containing `try...except` blocks before awaiting `asyncio.gather()`. This optimizes backend performance significantly by preventing individual I/O waits from stacking linearly.
