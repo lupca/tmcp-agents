@@ -1,0 +1,3 @@
+## 2024-05-04 - Parallelizing MCP Context Fetches with `asyncio.gather()`
+**Learning:** Sequential calls to `execute_mcp_tool` for independent dependencies (Brand Identity, Customer Profile, Product) in `marketing_strategy_event_generator` introduce N+1 delay bottlenecks, causing unnecessary wait times for the LLM prompt construction.
+**Action:** Always wrap independent async context retrievals into internal closures or functions and invoke them concurrently using `asyncio.gather()` to maximize I/O efficiency, taking care to consolidate corresponding SSE statuses gracefully (e.g. `fetching_dependencies`).
