@@ -90,7 +90,7 @@ class TestMarketingStrategyService:
         mock_llm.astream = mock_astream
 
         with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in marketing_strategy_event_generator(
@@ -153,7 +153,8 @@ class TestMarketingStrategyService:
         mock_llm.astream = mock_astream
 
         with patch("app.services.strategy.execute_mcp_tool", return_value=mock_ws_result), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm), \
+             patch("app.services.strategy.parse_json_response", side_effect=ValueError("Invalid JSON")):
              
             events = []
             async for event in marketing_strategy_event_generator("ws", "awareness", "prod"):
