@@ -90,6 +90,8 @@ async def customer_profile_event_generator(
         # --- Step 5: Parse JSON and emit done ---
         try:
             profile_data = parse_json_response(full_content)
+            if profile_data is None:
+                raise ValueError("Parsed JSON response is None")
             yield sse_event("done", customerProfile=profile_data)
         except ValueError as e:
             logger.error(f"JSON parsing failed: {e}")
