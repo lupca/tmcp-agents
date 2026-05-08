@@ -1,7 +1,5 @@
 import asyncio
-import json
 import logging
-import uuid
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -148,7 +146,7 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
-            for angle in angles:
+            async def save_angle(angle) -> int:
                 try:
                     record_data = {
                         "collection": "content_briefs",
@@ -168,10 +166,15 @@ async def content_briefs_event_generator(
                     _, save_err = parse_mcp_result(save_result)
                     if save_err:
                         logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
+                        return 0
+                    return 1
                 except Exception as e:
                     logger.warning(f"Failed to save brief for {stage}: {e}")
+                    return 0
+
+            save_tasks = [save_angle(angle) for angle in angles]
+            save_results = await asyncio.gather(*save_tasks)
+            total_created += sum(save_results)
 
         # Step 4: Done
         if stage_errors:
