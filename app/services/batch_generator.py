@@ -150,7 +150,7 @@ async def _generate_variants_for_master(
         if not generated_variants:
             raise ValueError("Variant generation returned no variants")
 
-        created_variants = []
+        tasks = []
         for variant in generated_variants:
             metadata = {
                 "hashtags": variant.get("hashtags", []),
@@ -176,8 +176,10 @@ async def _generate_variants_for_master(
                 "metadata": json.dumps(metadata),
             }
 
-            created = await _create_record("platform_variants", record_data)
-            created_variants.append(created)
+            tasks.append(_create_record("platform_variants", record_data))
+
+        # Parallelize the database inserts concurrently using asyncio.gather()
+        created_variants = await asyncio.gather(*tasks)
 
         return created_variants
 
