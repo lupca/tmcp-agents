@@ -1,0 +1,3 @@
+## 2024-05-10 - [Parallelize Variant Creation Database Inserts]
+**Learning:** [In `app/services/batch_generator.py`, the `_generate_variants_for_master` function had a sequential database write bottleneck. Writing records sequentially using an await inside a loop (`for variant in generated_variants: created = await _create_record(...)`) causes an N+1 delay proportional to the number of variants, artificially slowing down batch variant generation.]
+**Action:** [Use `asyncio.gather()` to concurrently execute multiple independent coroutines (e.g., `_create_record`) when creating multiple child records linked to a master record. This leverages the asynchronous nature of I/O operations and avoids waiting for each insert to finish before starting the next.]
