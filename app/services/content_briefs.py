@@ -1,7 +1,5 @@
 import asyncio
-import json
 import logging
-import uuid
 from typing import AsyncGenerator
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -148,30 +146,38 @@ async def content_briefs_event_generator(
             yield sse_event("status", status="active", agent="ContentBriefs",
                             step=f"Saving {len(angles)} briefs for {stage}...")
 
-            for angle in angles:
+            # ⚡ Bolt Optimization: Concurrently save records to prevent N+1 sequential I/O delays.
+            # Performance Impact: Time complexity reduces from O(N * db_latency) to ~O(max(db_latency))
+            # by dispatching all MCP tool creation requests in parallel for the given stage.
+            async def _save_angle(angle_data):
                 try:
                     record_data = {
                         "collection": "content_briefs",
                         "data": {
                             "workspace_id": workspace_id,
                             "campaign_id": campaign_id,
-                            "angle_name": angle.get("angle_name", "Untitled"),
+                            "angle_name": angle_data.get("angle_name", "Untitled"),
                             "funnel_stage": stage,
-                            "psychological_angle": angle.get("psychological_angle", "Logic"),
-                            "pain_point_focus": angle.get("pain_point_focus", ""),
-                            "key_message_variation": angle.get("key_message_variation", ""),
-                            "call_to_action_direction": angle.get("call_to_action_direction", ""),
-                            "brief": angle.get("brief", ""),
+                            "psychological_angle": angle_data.get("psychological_angle", "Logic"),
+                            "pain_point_focus": angle_data.get("pain_point_focus", ""),
+                            "key_message_variation": angle_data.get("key_message_variation", ""),
+                            "call_to_action_direction": angle_data.get("call_to_action_direction", ""),
+                            "brief": angle_data.get("brief", ""),
                         },
                     }
                     save_result = await execute_mcp_tool("create_record", record_data)
                     _, save_err = parse_mcp_result(save_result)
                     if save_err:
                         logger.warning(f"Failed to save brief: {save_err}")
-                    else:
-                        total_created += 1
+                        return 0
+                    return 1
                 except Exception as e:
                     logger.warning(f"Failed to save brief for {stage}: {e}")
+                    return 0
+
+            save_tasks = [_save_angle(angle) for angle in angles]
+            save_results = await asyncio.gather(*save_tasks)
+            total_created += sum(save_results)
 
         # Step 4: Done
         if stage_errors:
