@@ -1,0 +1,3 @@
+## 2024-05-19 - N+1 Query in Server-Sent Event (SSE) Generators
+**Learning:** Sequential `get_record` database fetch calls inside async SSE event loops in `worksheet.py` cause severe performance degradation due to N+1 querying over HTTP overhead. Standard batch retrieval with OR string filters (`||`) via `list_records` significantly decreases latency.
+**Action:** Always search for sequential `get_record` or API calls in loops, especially inside stream generators. Prefer batching requests with a single `list_records` using string query filters and extending the lists natively. Ensure properly escaping double-quotes for exact ID string matches in `list_records`.
