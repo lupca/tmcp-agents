@@ -90,7 +90,7 @@ class TestMarketingStrategyService:
         mock_llm.astream = mock_astream
 
         with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in marketing_strategy_event_generator(
@@ -107,8 +107,7 @@ class TestMarketingStrategyService:
             # Check status progression
             statuses = [e.get("status") for e in parsed if e["type"] == "status"]
             assert "fetching_worksheet" in statuses
-            assert "fetching_brand" in statuses
-            assert "fetching_icp" in statuses
+            assert "fetching_dependencies" in statuses
             assert "analyzing" in statuses
 
             # Check done event
@@ -139,8 +138,19 @@ class TestMarketingStrategyService:
         mock_icp_result = MagicMock()
         mock_icp_result.content = [MagicMock(text=json.dumps(MOCK_ICP))]
 
-        async def mock_execute(*args, **kwargs):
-            return mock_ws_result # Simplified: return same structure for all, works for this test
+        async def mock_execute_mcp_tool(tool_name, args):
+            if tool_name != "get_record":
+                raise ValueError(f"Expected tool 'get_record', got {tool_name}")
+            collection = args.get("collection")
+            if collection == "worksheets":
+                return mock_ws_result
+            elif collection == "brand_identities":
+                return mock_brand_result
+            elif collection == "customer_personas":
+                return mock_icp_result
+            elif collection == "products_services":
+                return mock_product_result
+            raise ValueError(f"Unexpected collection: {collection}")
 
         # Setup Bad LLM response
         mock_chunk = MagicMock()
@@ -152,13 +162,14 @@ class TestMarketingStrategyService:
         mock_llm = MagicMock()
         mock_llm.astream = mock_astream
 
-        with patch("app.services.strategy.execute_mcp_tool", return_value=mock_ws_result), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+        with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
              
             events = []
             async for event in marketing_strategy_event_generator("ws", "awareness", "prod"):
                 events.append(event)
                 
             parsed = _collect_events(events)
-            error = next(e for e in parsed if e["type"] == "error")
+            error = next((e for e in parsed if e["type"] == "error"), None)
+            assert error is not None, f"Expected error event not found. Events: {parsed}"
             assert "not valid JSON" in error["error"]
