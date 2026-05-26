@@ -37,23 +37,40 @@ async def worksheet_event_generator(
         brand_contexts = []
         if brand_ids:
             yield sse_event("status", status="fetching_brands", agent="MarketingStrategist")
-            for bid in brand_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("brand_identities", bid))
-                    brand_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch brand {bid}: {e}")
+            try:
+                # Build an OR filter string: id="id1" || id="id2"
+                filter_str = " || ".join([f'id="{bid.replace(chr(34), chr(92) + chr(34))}"' for bid in brand_ids])
+                list_args = {"collection": "brand_identities", "filter": filter_str}
+                if auth_token:
+                    list_args["auth_token"] = auth_token
+
+                res = await execute_mcp_tool("list_records", list_args)
+                result_data = json.loads(res.content[0].text)
+
+                # list_records returns items in 'items' key
+                if isinstance(result_data, dict) and "items" in result_data:
+                    brand_contexts = result_data["items"]
+            except Exception as e:
+                logger.warning(f"Failed to fetch brands with list_records: {e}")
 
         # Fetch Customers
         customer_contexts = []
         if customer_ids:
             yield sse_event("status", status="fetching_customers", agent="MarketingStrategist")
-            for cid in customer_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("customer_personas", cid))
-                    customer_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch customer {cid}: {e}")
+            try:
+                # Build an OR filter string: id="id1" || id="id2"
+                filter_str = " || ".join([f'id="{cid.replace(chr(34), chr(92) + chr(34))}"' for cid in customer_ids])
+                list_args = {"collection": "customer_personas", "filter": filter_str}
+                if auth_token:
+                    list_args["auth_token"] = auth_token
+
+                res = await execute_mcp_tool("list_records", list_args)
+                result_data = json.loads(res.content[0].text)
+
+                if isinstance(result_data, dict) and "items" in result_data:
+                    customer_contexts = result_data["items"]
+            except Exception as e:
+                logger.warning(f"Failed to fetch customers with list_records: {e}")
 
         yield sse_event("status", status="thinking", agent="MarketingStrategist")
 
