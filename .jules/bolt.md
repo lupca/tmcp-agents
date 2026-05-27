@@ -1,0 +1,3 @@
+## 2023-11-20 - [Replace N+1 Database I/O With Batch Fetch In Worksheet Generator]
+**Learning:** In the `worksheet_event_generator`, fetching records like brands and customer personas sequentially using `get_record` within a loop creates an N+1 HTTP bottleneck to the MCP bridge. The memory rules specifically state that this is an anti-pattern and incurs unnecessary latency. The optimal approach is to use a single `list_records` call with an OR (`||`) filter string.
+**Action:** Replace sequential `get_record` loops with parallelized `list_records` operations using dynamically generated filter strings with properly escaped quotes to enhance performance.
