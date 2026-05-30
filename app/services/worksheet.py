@@ -37,23 +37,31 @@ async def worksheet_event_generator(
         brand_contexts = []
         if brand_ids:
             yield sse_event("status", status="fetching_brands", agent="MarketingStrategist")
-            for bid in brand_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("brand_identities", bid))
-                    brand_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch brand {bid}: {e}")
+            try:
+                filter_str = " || ".join([f'id = "{bid.replace(chr(34), chr(92) + chr(34))}"' for bid in brand_ids])
+                list_args = {"collection": "brand_identities", "filter": filter_str}
+                if auth_token:
+                    list_args["auth_token"] = auth_token
+                res = await execute_mcp_tool("list_records", list_args)
+                parsed_res = json.loads(res.content[0].text)
+                brand_contexts.extend(parsed_res.get("items", []))
+            except Exception as e:
+                logger.warning(f"Failed to fetch brands: {e}")
 
         # Fetch Customers
         customer_contexts = []
         if customer_ids:
             yield sse_event("status", status="fetching_customers", agent="MarketingStrategist")
-            for cid in customer_ids:
-                try:
-                    res = await execute_mcp_tool("get_record", _mcp_args("customer_personas", cid))
-                    customer_contexts.append(json.loads(res.content[0].text))
-                except Exception as e:
-                    logger.warning(f"Failed to fetch customer {cid}: {e}")
+            try:
+                filter_str = " || ".join([f'id = "{cid.replace(chr(34), chr(92) + chr(34))}"' for cid in customer_ids])
+                list_args = {"collection": "customer_personas", "filter": filter_str}
+                if auth_token:
+                    list_args["auth_token"] = auth_token
+                res = await execute_mcp_tool("list_records", list_args)
+                parsed_res = json.loads(res.content[0].text)
+                customer_contexts.extend(parsed_res.get("items", []))
+            except Exception as e:
+                logger.warning(f"Failed to fetch customers: {e}")
 
         yield sse_event("status", status="thinking", agent="MarketingStrategist")
 
