@@ -22,7 +22,7 @@ async def main():
         collection = args.get("collection")
         if collection == "worksheets": return mock_ws_result
         elif collection == "brand_identities": return mock_brand_result
-        elif collection == "ideal_customer_profiles": return mock_icp_result
+        elif collection == "customer_personas": return mock_icp_result
         elif collection == "products_services": return mock_product_result
         raise ValueError(f"Unexpected collection: {collection}")
 
@@ -32,7 +32,7 @@ async def main():
     mock_llm = MagicMock()
     mock_llm.astream = mock_astream
 
-    with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+    with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
         events = []
         async for event in marketing_strategy_event_generator("ws_1", "awareness", "prod_1", "Increase", "English"):
             events.append(event)
