@@ -1,6 +1,6 @@
 import json
 import asyncio
-from typing import AsyncGenerator, Dict, Any
+from typing import AsyncGenerator
 
 from langchain_core.messages import SystemMessage, HumanMessage 
 from app.tools.mcp_bridge import execute_mcp_tool
@@ -57,38 +57,49 @@ async def marketing_strategy_event_generator(
             yield sse_event("error", error=f"Failed to fetch worksheet: {str(e)}")
             return
 
-        # 2. Fetch Brand Identity
+        # 2. Concurrently fetch Brand Identity, Customer Profile, and Product
         yield sse_event("status", status="fetching_brand", agent="MarketingStrategist")
-        try:
-            brand_result = await execute_mcp_tool("get_record", _mcp_args("brand_identities", brand_identity_id))
-            brand_data_raw = brand_result.content[0].text
-            brand_parsed = json.loads(brand_data_raw)
-        except Exception as e:
-            yield sse_event("error", error=f"Failed to fetch brand identity: {str(e)}")
-            return
-
-        # 3. Fetch Customer Profile
         yield sse_event("status", status="fetching_icp", agent="MarketingStrategist")
-        try:
-            icp_result = await execute_mcp_tool("get_record", _mcp_args("customer_personas", customer_profile_id))
-            icp_data_raw = icp_result.content[0].text
-            icp_parsed = json.loads(icp_data_raw)
-        except Exception as e:
-            yield sse_event("error", error=f"Failed to fetch customer profile: {str(e)}")
-            return
-
-        # 4. Fetch Product (Optional)
-        product_parsed = {}
         if product_id:
             yield sse_event("status", status="fetching_product", agent="MarketingStrategist")
+
+        async def _fetch_brand():
             try:
-                product_result = await execute_mcp_tool("get_record", _mcp_args("products_services", product_id))
-                product_data_raw = product_result.content[0].text
-                product_parsed = json.loads(product_data_raw)
-            except Exception as e:
-                # Non-fatal if product fetch fails, but log it or send error event.
-                # For now, we just skip product context if it fails.
-                print(f"Failed to fetch product: {str(e)}")
+                res = await execute_mcp_tool("get_record", _mcp_args("brand_identities", brand_identity_id))
+                return json.loads(res.content[0].text), None
+            except Exception as ex:
+                return None, f"Failed to fetch brand identity: {str(ex)}"
+
+        async def _fetch_icp():
+            try:
+                res = await execute_mcp_tool("get_record", _mcp_args("customer_personas", customer_profile_id))
+                return json.loads(res.content[0].text), None
+            except Exception as ex:
+                return None, f"Failed to fetch customer profile: {str(ex)}"
+
+        async def _fetch_product():
+            if not product_id:
+                return {}, None
+            try:
+                res = await execute_mcp_tool("get_record", _mcp_args("products_services", product_id))
+                return json.loads(res.content[0].text), None
+            except Exception as ex:
+                print(f"Failed to fetch product: {str(ex)}")
+                return {}, None  # Non-fatal
+
+        # Run fetches in parallel
+        (brand_parsed, brand_err), (icp_parsed, icp_err), (product_parsed, _) = await asyncio.gather(
+            _fetch_brand(),
+            _fetch_icp(),
+            _fetch_product()
+        )
+
+        if brand_err:
+            yield sse_event("error", error=brand_err)
+            return
+        if icp_err:
+            yield sse_event("error", error=icp_err)
+            return
 
         # --- Step 4: Build Prompt ---
         yield sse_event("status", status="analyzing", agent="MarketingStrategist")
@@ -155,6 +166,8 @@ async def marketing_strategy_event_generator(
         # --- Step 6: Finalize (Parse JSON) ---
         try:
             strategy_data = parse_json_response(full_content)
+            if strategy_data is None:
+                raise ValueError("Parsed JSON is None")
             yield sse_event("done", marketingStrategy=strategy_data)
         except ValueError as e:
             yield sse_event("error", error=f"Generated content was not valid JSON: {str(e)}")

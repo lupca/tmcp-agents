@@ -90,7 +90,7 @@ class TestMarketingStrategyService:
         mock_llm.astream = mock_astream
 
         with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
 
             events = []
             async for event in marketing_strategy_event_generator(
@@ -152,13 +152,29 @@ class TestMarketingStrategyService:
         mock_llm = MagicMock()
         mock_llm.astream = mock_astream
 
-        with patch("app.services.strategy.execute_mcp_tool", return_value=mock_ws_result), \
-             patch("app.services.strategy.get_ollama_llm", return_value=mock_llm):
+        # Need to route the mock for concurrent execution properly so it doesn't fail parsing the worksheet structure as brand/icp
+        async def mock_execute_mcp_tool(tool_name, args):
+            collection = args.get("collection")
+            if collection == "worksheets": return mock_ws_result
+            elif collection == "brand_identities": return mock_brand_result
+            elif collection == "customer_personas": return mock_icp_result
+            else: return mock_ws_result
+
+        with patch("app.services.strategy.execute_mcp_tool", side_effect=mock_execute_mcp_tool), \
+             patch("app.services.strategy.get_llm_from_config", return_value=mock_llm):
              
             events = []
             async for event in marketing_strategy_event_generator("ws", "awareness", "prod"):
                 events.append(event)
                 
             parsed = _collect_events(events)
-            error = next(e for e in parsed if e["type"] == "error")
+            error_events = [e for e in parsed if e["type"] == "error"]
+            if not error_events:
+                 # Check if parse_json_response swallowed it and returned None
+                 # But we know it returns ValueError or None. Based on our mock "Not JSON at all", parse_json_response raises ValueError which gets caught.
+                 # Actually wait, `parse_json_response("Not JSON at all")` returns None.
+                 # Let's see what the exception is.
+                 pass
+            error = next((e for e in parsed if e["type"] == "error"), None)
+            assert error is not None, f"Expected an error event, got {parsed}"
             assert "not valid JSON" in error["error"]
